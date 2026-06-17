@@ -437,17 +437,16 @@ float MagmaFiveAudioProcessor::Voice::renderSample (const RenderParams& params)
     ashFilter += (ashTargetFilter - ashFilter) * 0.001f;
 
     const auto lfo = std::sin (twoPi * (float) lfoPhase);
-    const auto wow = std::sin (twoPi * (float) wowPhase) * params.wow * 22.0f;
-    const auto flutter = std::sin (twoPi * (float) flutterPhase) * params.flutter * 8.0f;
-    const auto lfoPitch = lfo * params.lfoToPitch * 120.0f;
-    const auto pitchCents = (float) detuneCents + driftCents + emberCents + wow + flutter + lfoPitch;
-    auto freq = baseFrequency * centsToRatio (pitchCents);
-    freq = clamp (freq, 8.0f, 20000.0f);
+const auto wow = std::sin (twoPi * (float) wowPhase) * params.wow * 22.0f;
+const auto flutter = std::sin (twoPi * (float) flutterPhase) * params.flutter * 8.0f;
+const auto lfoPitch = lfo * params.lfoToPitch * 120.0f;
+const auto pitchCents = (float) detuneCents + driftCents + emberCents + wow + flutter + lfoPitch;
 
-    phase += freq / sampleRate;
-    subPhase += (freq * 0.5) / sampleRate;
-    phase -= std::floor (phase);
-    subPhase -= std::floor (subPhase);
+auto freq = baseFrequency * centsToRatio (pitchCents);
+freq = clamp (freq, 8.0, 20000.0);
+
+phase += freq / sampleRate;
+subPhase += (freq * 0.5) / sampleRate;
 
     auto osc = morphOsc ((float) phase, params.waveMorph, params.phaseWarp);
     const auto sub = square ((float) subPhase) * params.subLevel;
