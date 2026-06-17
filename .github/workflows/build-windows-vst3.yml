@@ -14,19 +14,33 @@ jobs:
       - name: Check out project
         uses: actions/checkout@v4
 
+      - name: Show project files
+        shell: pwsh
+        run: |
+          Get-ChildItem -Force
+          Get-ChildItem -Recurse Source
+
       - name: Configure with CMake
         shell: pwsh
         run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64
 
       - name: Build Release VST3
         shell: pwsh
-        run: cmake --build build --config Release
+        run: cmake --build build --config Release --verbose
 
-      - name: Package VST3
+      - name: Find and package VST3
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path package
-          Copy-Item -Recurse "build\MagmaFive_artefacts\Release\VST3\Magma Five.vst3" "package\Magma Five.vst3"
+          Write-Host "Searching for built VST3 bundles..."
+          Get-ChildItem -Path build -Recurse -Force | Where-Object { $_.Name -like "*.vst3" } | Select-Object FullName
+          $vst3 = Get-ChildItem -Path build -Recurse -Directory -Filter "Magma Five.vst3" | Select-Object -First 1
+          if (-not $vst3) {
+            Write-Error "Could not find Magma Five.vst3 anywhere under the build folder."
+            exit 1
+          }
+          Copy-Item -Recurse $vst3.FullName "package\Magma Five.vst3"
+          Get-ChildItem -Recurse package
 
       - name: Upload VST3 Artifact
         uses: actions/upload-artifact@v4
