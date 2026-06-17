@@ -40,6 +40,8 @@ public:
     juce::AudioProcessorValueTreeState apvts;
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
+    std::array<float, 5> getVoiceActivity() const;
+
 private:
     static constexpr int numVoices = 5;
     static constexpr float pi = juce::MathConstants<float>::pi;
@@ -58,8 +60,12 @@ private:
     struct RenderParams
     {
         VoiceMode voiceMode = VoiceMode::roundRobinForward;
+        int oscModel = 0;
         float waveMorph = 0.35f;
+        float voiceCharacter = 0.35f;
         float subLevel = 0.25f;
+        int subWave = 3;
+        int subOctave = 0;
         float cutoff = 2400.0f;
         float resonance = 0.35f;
         float filterEnv = 0.25f;
@@ -69,8 +75,12 @@ private:
         float sustain = 0.72f;
         float release = 0.50f;
         float lfoRate = 0.50f;
+        int lfoSync = 0;
+        float loopEnv = 0.0f;
         float lfoToPitch = 0.02f;
         float lfoToFilter = 0.15f;
+        float lfoWild = 0.25f;
+        float stereoMotion = 0.15f;
         float drift = 0.12f;
         float wow = 0.12f;
         float flutter = 0.06f;
@@ -79,10 +89,20 @@ private:
         float envScatter = 0.10f;
         float phaseWarp = 0.15f;
         float fold = 0.20f;
+        float cmos = 0.0f;
         float drive = 0.25f;
+        float outputDrive = 0.10f;
         float spread = 0.65f;
         float unisonDetune = 0.12f;
+        float unisonGrace = 0.15f;
         float reverb = 0.18f;
+        float pitchBendRange = 2.0f;
+        float modToVibrato = 0.25f;
+        float modToFilter = 0.20f;
+        float pressureToFilter = 0.20f;
+        float pitchBendCents = 0.0f;
+        float modWheel = 0.0f;
+        float aftertouch = 0.0f;
         float output = 0.75f;
     };
 
@@ -97,9 +117,18 @@ private:
         double phase = 0.0;
         double subPhase = 0.0;
         double lfoPhase = 0.0;
+        double loopPhase = 0.0;
         double wowPhase = 0.0;
         double flutterPhase = 0.0;
         float pan = 0.0f;
+        float currentPanMod = 0.0f;
+        float filterOffset = 0.0f;
+        float ampTilt = 1.0f;
+        float oscOffset = 0.0f;
+        float subTilt = 1.0f;
+        float lfoLow = -1.0f;
+        float lfoHigh = 1.0f;
+        int stopDelaySamples = 0;
         float driftCents = 0.0f;
         float emberCents = 0.0f;
         float emberTargetCents = 0.0f;
@@ -116,11 +145,14 @@ private:
         void prepare (double newSampleRate, int samplesPerBlock);
         void start (int note, float vel, const RenderParams& params, double detuneInCents, float panPosition);
         void stop();
+        void stopAfterDelay (int delaySamples);
         void setTargetNote (int note, double detuneInCents);
         bool isSounding() const { return active || ampEnv.isActive(); }
         float renderSample (const RenderParams& params);
 
+        static float mainOsc (float phase01, float morph, float phaseWarp, int model);
         static float morphOsc (float phase01, float morph, float phaseWarp);
+        static float subOsc (float phase01, int wave);
         static float sine (float p) { return std::sin (twoPi * p); }
         static float triangle (float p) { return 4.0f * std::abs (p - 0.5f) - 1.0f; }
         static float saw (float p) { return 2.0f * p - 1.0f; }
@@ -130,13 +162,20 @@ private:
 
     std::array<Voice, numVoices> voices;
     std::array<bool, 128> heldNotes{};
+    std::array<bool, 128> sustainedNotes{};
     int lastHeldNote = -1;
     int rrIndex = 0;
+    bool sustainPedalDown = false;
+    float pitchBendNormalized = 0.0f;
+    float modWheelValue = 0.0f;
+    float aftertouchValue = 0.0f;
     juce::Random random;
     juce::Reverb reverb;
 
     RenderParams readParams() const;
+    void updateLiveMidiParams (RenderParams& params) const;
     void handleMidiMessage (const juce::MidiMessage& message, const RenderParams& params);
+    void releaseSustainedNotes (const RenderParams& params);
     void noteOn (int midiNote, float velocity, const RenderParams& params);
     void noteOff (int midiNote, const RenderParams& params);
     int chooseRoundRobinVoice (VoiceMode mode);

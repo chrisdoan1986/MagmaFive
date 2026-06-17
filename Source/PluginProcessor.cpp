@@ -8,6 +8,46 @@ namespace
         return { "Round Robin Forward", "Round Robin Backward", "Round Robin Random", "Unison Staccato", "Unison Legato", "Mono Stack" };
     }
 
+    juce::StringArray subWaveNames()
+    {
+        return { "Sine", "Triangle", "Saw", "Square" };
+    }
+
+    juce::StringArray subOctaveNames()
+    {
+        return { "-1 Oct", "-2 Oct" };
+    }
+
+    juce::StringArray lfoSyncNames()
+    {
+        return { "Free", "1/16", "1/8", "1/4", "1/2", "1 Bar", "2 Bars" };
+    }
+
+    double syncBeatsForChoice (int choice)
+    {
+        switch (choice)
+        {
+            case 1:  return 0.25;
+            case 2:  return 0.5;
+            case 3:  return 1.0;
+            case 4:  return 2.0;
+            case 5:  return 4.0;
+            case 6:  return 8.0;
+            default: return 0.0;
+        }
+    }
+
+    float cmosShape (float x, float amount)
+    {
+        const auto a = juce::jlimit (0.0f, 1.0f, amount);
+        const auto pre = x * (1.0f + a * 10.0f);
+        const auto asym = pre + a * 0.10f;
+        const auto crushed = std::tanh (asym * (1.0f + a * 6.0f));
+        const auto steps = 2048.0f - a * 1850.0f;
+        const auto quantized = std::round (crushed * steps) / steps;
+        return juce::jmap (a, pre, quantized);
+    }
+
     template <typename T>
     T clamp (T value, T low, T high)
     {
@@ -25,6 +65,7 @@ MagmaFiveAudioProcessor::MagmaFiveAudioProcessor()
       apvts (*this, nullptr, "PARAMETERS", createParameterLayout())
 {
     heldNotes.fill (false);
+    sustainedNotes.fill (false);
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout MagmaFiveAudioProcessor::createParameterLayout()
@@ -44,6 +85,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout MagmaFiveAudioProcessor::cre
 
     addFloat ("waveMorph",     "Wave Morph",      0.0f,    1.0f,  0.35f);
     addFloat ("subLevel",      "Sub Level",       0.0f,    1.0f,  0.25f);
+    params.push_back (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "subWave", 1 }, "Sub Waveform", subWaveNames(), 3));
+    params.push_back (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "subOctave", 1 }, "Sub Octave", subOctaveNames(), 0));
     addFloat ("cutoff",        "Filter Cutoff",   40.0f, 18000.0f, 2400.0f, 900.0f, " Hz");
     addFloat ("resonance",     "Resonance",       0.05f,   0.95f, 0.35f);
     addFloat ("filterEnv",     "Filter Env",     -1.0f,    1.0f,  0.25f);
@@ -55,6 +98,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout MagmaFiveAudioProcessor::cre
     addFloat ("release",       "Release",         0.005f, 10.0f,  0.50f,  0.70f, " s");
 
     addFloat ("lfoRate",       "LFO Rate",        0.02f,  20.0f,  0.50f,  1.0f, " Hz");
+    params.push_back (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "lfoSync", 1 }, "LFO Sync", lfoSyncNames(), 0));
+    addFloat ("loopEnv",       "Looping Env",     0.0f,    1.0f,  0.00f);
     addFloat ("lfoToPitch",    "LFO to Pitch",    0.0f,    1.0f,  0.02f);
     addFloat ("lfoToFilter",   "LFO to Filter",   0.0f,    1.0f,  0.15f);
 
@@ -65,11 +110,19 @@ juce::AudioProcessorValueTreeState::ParameterLayout MagmaFiveAudioProcessor::cre
     addFloat ("ash",           "Amp/Air Ash",     0.0f,    1.0f,  0.08f);
     addFloat ("envScatter",    "Env Scatter",     0.0f,    1.0f,  0.10f);
 
-    addFloat ("phaseWarp",     "Phase Warp",      0.0f,    1.0f,  0.15f);
-    addFloat ("fold",          "Wavefold",        0.0f,    1.0f,  0.20f);
-    addFloat ("drive",         "Drive",           0.0f,    1.0f,  0.25f);
+    addFloat ("phaseWarp",     "Phase Distort",   0.0f,    1.0f,  0.15f);
+    addFloat ("fold",          "Wavefolder",      0.0f,    1.0f,  0.20f);
+    addFloat ("cmos",          "Stereo CMOS",     0.0f,    1.0f,  0.00f);
+    addFloat ("drive",         "Voice Drive",     0.0f,    1.0f,  0.25f);
+    addFloat ("outputDrive",   "Signal Overdrive",0.0f,    1.0f,  0.10f);
     addFloat ("spread",        "Stereo Spread",   0.0f,    1.0f,  0.65f);
     addFloat ("unisonDetune",  "Unison Detune",   0.0f,    1.0f,  0.12f);
+
+    addFloat ("bendRange",     "Pitch Bend Range",0.0f,   24.0f,  2.0f,  7.0f,  " st");
+    addFloat ("modVibrato",    "Mod Wheel Vibrato",0.0f,   1.0f,  0.25f);
+    addFloat ("modFilter",     "Mod Wheel Filter",0.0f,    1.0f,  0.20f);
+    addFloat ("pressureFilter", "Aftertouch Filter",0.0f,   1.0f,  0.20f);
+
     addFloat ("reverb",        "Plate Reverb",    0.0f,    1.0f,  0.18f);
     addFloat ("output",        "Output",          0.0f,    1.0f,  0.75f);
 
@@ -101,6 +154,8 @@ MagmaFiveAudioProcessor::RenderParams MagmaFiveAudioProcessor::readParams() cons
     p.voiceMode     = static_cast<VoiceMode> ((int) *apvts.getRawParameterValue ("voiceMode"));
     p.waveMorph     = *apvts.getRawParameterValue ("waveMorph");
     p.subLevel      = *apvts.getRawParameterValue ("subLevel");
+    p.subWave       = static_cast<int> (*apvts.getRawParameterValue ("subWave"));
+    p.subOctave     = static_cast<int> (*apvts.getRawParameterValue ("subOctave"));
     p.cutoff        = *apvts.getRawParameterValue ("cutoff");
     p.resonance     = *apvts.getRawParameterValue ("resonance");
     p.filterEnv     = *apvts.getRawParameterValue ("filterEnv");
@@ -110,6 +165,8 @@ MagmaFiveAudioProcessor::RenderParams MagmaFiveAudioProcessor::readParams() cons
     p.sustain       = *apvts.getRawParameterValue ("sustain");
     p.release       = *apvts.getRawParameterValue ("release");
     p.lfoRate       = *apvts.getRawParameterValue ("lfoRate");
+    p.lfoSync       = static_cast<int> (*apvts.getRawParameterValue ("lfoSync"));
+    p.loopEnv       = *apvts.getRawParameterValue ("loopEnv");
     p.lfoToPitch    = *apvts.getRawParameterValue ("lfoToPitch");
     p.lfoToFilter   = *apvts.getRawParameterValue ("lfoToFilter");
     p.drift         = *apvts.getRawParameterValue ("drift");
@@ -120,12 +177,26 @@ MagmaFiveAudioProcessor::RenderParams MagmaFiveAudioProcessor::readParams() cons
     p.envScatter    = *apvts.getRawParameterValue ("envScatter");
     p.phaseWarp     = *apvts.getRawParameterValue ("phaseWarp");
     p.fold          = *apvts.getRawParameterValue ("fold");
+    p.cmos          = *apvts.getRawParameterValue ("cmos");
     p.drive         = *apvts.getRawParameterValue ("drive");
+    p.outputDrive   = *apvts.getRawParameterValue ("outputDrive");
     p.spread        = *apvts.getRawParameterValue ("spread");
     p.unisonDetune  = *apvts.getRawParameterValue ("unisonDetune");
+    p.pitchBendRange = *apvts.getRawParameterValue ("bendRange");
+    p.modToVibrato  = *apvts.getRawParameterValue ("modVibrato");
+    p.modToFilter   = *apvts.getRawParameterValue ("modFilter");
+    p.pressureToFilter = *apvts.getRawParameterValue ("pressureFilter");
+    updateLiveMidiParams (p);
     p.reverb        = *apvts.getRawParameterValue ("reverb");
     p.output        = *apvts.getRawParameterValue ("output");
     return p;
+}
+
+void MagmaFiveAudioProcessor::updateLiveMidiParams (RenderParams& params) const
+{
+    params.pitchBendCents = pitchBendNormalized * params.pitchBendRange * 100.0f;
+    params.modWheel = modWheelValue;
+    params.aftertouch = aftertouchValue;
 }
 
 void MagmaFiveAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
@@ -140,7 +211,22 @@ void MagmaFiveAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, ju
 
     buffer.clear();
 
-    const auto params = readParams();
+    auto params = readParams();
+
+    if (params.lfoSync > 0)
+    {
+        double hostBpm = 120.0;
+
+        if (auto* playHead = getPlayHead())
+            if (auto position = playHead->getPosition())
+                if (auto bpm = position->getBpm())
+                    hostBpm = *bpm;
+
+        const auto beats = syncBeatsForChoice (params.lfoSync);
+        if (beats > 0.0)
+            params.lfoRate = (float) ((hostBpm / 60.0) / beats);
+    }
+
     updateReverb (params.reverb);
 
     std::vector<std::pair<int, juce::MidiMessage>> midiEvents;
@@ -162,6 +248,7 @@ void MagmaFiveAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, ju
         while (eventIndex < midiEvents.size() && midiEvents[eventIndex].first == sample)
         {
             handleMidiMessage (midiEvents[eventIndex].second, params);
+            updateLiveMidiParams (params);
             ++eventIndex;
         }
 
@@ -181,7 +268,15 @@ void MagmaFiveAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, ju
             r += mono * rightGain;
         }
 
-        const auto driveGain = 1.0f + params.drive * 12.0f;
+        if (params.cmos > 0.0001f)
+        {
+            const auto preL = l;
+            const auto preR = r;
+            l = cmosShape (preL + preR * params.cmos * 0.12f, params.cmos);
+            r = cmosShape (preR - preL * params.cmos * 0.12f, params.cmos);
+        }
+
+        const auto driveGain = 1.0f + params.outputDrive * 14.0f;
         l = std::tanh (l * driveGain) / std::tanh (driveGain);
         r = std::tanh (r * driveGain) / std::tanh (driveGain);
 
@@ -199,15 +294,107 @@ void MagmaFiveAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, ju
 void MagmaFiveAudioProcessor::handleMidiMessage (const juce::MidiMessage& message, const RenderParams& params)
 {
     if (message.isNoteOn())
+    {
         noteOn (message.getNoteNumber(), message.getFloatVelocity(), params);
-    else if (message.isNoteOff())
-        noteOff (message.getNoteNumber(), params);
-    else if (message.isAllNotesOff() || message.isAllSoundOff())
+        return;
+    }
+
+    if (message.isNoteOff())
+    {
+        const int note = message.getNoteNumber();
+        if (note >= 0 && note < 128)
+        {
+            heldNotes[(size_t) note] = false;
+
+            if (sustainPedalDown)
+            {
+                sustainedNotes[(size_t) note] = true;
+                return;
+            }
+        }
+
+        noteOff (note, params);
+        return;
+    }
+
+    if (message.isPitchWheel())
+    {
+        // 14-bit MIDI pitch wheel: 0..16383, centered at 8192.
+        pitchBendNormalized = juce::jlimit (-1.0f, 1.0f, ((float) message.getPitchWheelValue() - 8192.0f) / 8192.0f);
+        return;
+    }
+
+    if (message.isController())
+    {
+        const auto cc = message.getControllerNumber();
+        const auto value = (float) message.getControllerValue() / 127.0f;
+
+        if (cc == 1)
+        {
+            // Mod wheel.
+            modWheelValue = value;
+            return;
+        }
+
+        if (cc == 64)
+        {
+            // Sustain pedal.
+            const bool newSustainState = message.getControllerValue() >= 64;
+            if (sustainPedalDown && ! newSustainState)
+            {
+                sustainPedalDown = false;
+                releaseSustainedNotes (params);
+            }
+            else
+            {
+                sustainPedalDown = newSustainState;
+            }
+            return;
+        }
+
+        if (cc == 120 || cc == 123)
+        {
+            heldNotes.fill (false);
+            sustainedNotes.fill (false);
+            lastHeldNote = -1;
+            sustainPedalDown = false;
+            for (auto& voice : voices)
+                voice.stop();
+            return;
+        }
+    }
+
+    if (message.isChannelPressure())
+    {
+        aftertouchValue = (float) message.getChannelPressureValue() / 127.0f;
+        return;
+    }
+
+    if (message.isAftertouch())
+    {
+        aftertouchValue = (float) message.getAfterTouchValue() / 127.0f;
+        return;
+    }
+
+    if (message.isAllNotesOff() || message.isAllSoundOff())
     {
         heldNotes.fill (false);
+        sustainedNotes.fill (false);
         lastHeldNote = -1;
+        sustainPedalDown = false;
         for (auto& voice : voices)
             voice.stop();
+    }
+}
+
+void MagmaFiveAudioProcessor::releaseSustainedNotes (const RenderParams& params)
+{
+    for (int note = 0; note < 128; ++note)
+    {
+        if (sustainedNotes[(size_t) note] && ! heldNotes[(size_t) note])
+            noteOff (note, params);
+
+        sustainedNotes[(size_t) note] = false;
     }
 }
 
@@ -215,6 +402,7 @@ void MagmaFiveAudioProcessor::noteOn (int midiNote, float velocity, const Render
 {
     const bool hadHeldNotes = std::any_of (heldNotes.begin(), heldNotes.end(), [] (bool held) { return held; });
     heldNotes[(size_t) midiNote] = true;
+    sustainedNotes[(size_t) midiNote] = false;
     lastHeldNote = midiNote;
 
     if (params.voiceMode == VoiceMode::roundRobinForward || params.voiceMode == VoiceMode::roundRobinBackward || params.voiceMode == VoiceMode::roundRobinRandom)
@@ -313,6 +501,16 @@ void MagmaFiveAudioProcessor::updateReverb (float wet)
     reverb.setParameters (rp);
 }
 
+std::array<float, 5> MagmaFiveAudioProcessor::getVoiceActivity() const
+{
+    std::array<float, 5> activity{};
+
+    for (size_t i = 0; i < activity.size(); ++i)
+        activity[i] = voices[i].isSounding() ? 1.0f : 0.0f;
+
+    return activity;
+}
+
 void MagmaFiveAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     auto state = apvts.copyState();
@@ -354,6 +552,10 @@ void MagmaFiveAudioProcessor::Voice::start (int note, float vel, const RenderPar
     baseFrequency = juce::MidiMessage::getMidiNoteInHertz (note);
     detuneCents = detuneInCents;
     pan = panPosition;
+
+    filterOffset = (random.nextFloat() * 2.0f - 1.0f) * 0.22f;
+    ampTilt = 0.92f + random.nextFloat() * 0.16f;
+    loopPhase = random.nextDouble();
 
     driftCents = (random.nextFloat() * 2.0f - 1.0f) * params.drift * 18.0f;
     emberCents = 0.0f;
@@ -410,11 +612,21 @@ float MagmaFiveAudioProcessor::Voice::renderSample (const RenderParams& params)
     }
 
     const auto amp = ampEnv.getNextSample();
-    const auto mod = modEnv.getNextSample();
+    const auto oneShotMod = modEnv.getNextSample();
 
-    lfoPhase += params.lfoRate / sampleRate;
+    const auto noteRatioForTiming = (float) baseFrequency / 261.625565f;
+    const auto lfoKeyFactor = std::pow (noteRatioForTiming, params.keyTrack * 0.35f);
+
+    lfoPhase += (params.lfoRate * lfoKeyFactor) / sampleRate;
     if (lfoPhase >= 1.0)
-        lfoPhase -= 1.0;
+        lfoPhase -= std::floor (lfoPhase);
+
+    loopPhase += (params.lfoRate * lfoKeyFactor) / sampleRate;
+    if (loopPhase >= 1.0)
+        loopPhase -= std::floor (loopPhase);
+
+    const auto loopTriangle = 1.0f - std::abs (2.0f * (float) loopPhase - 1.0f);
+    const auto mod = std::max (oneShotMod, loopTriangle * params.loopEnv);
 
     wowPhase += (0.08 + params.wow * 0.35) / sampleRate;
     if (wowPhase >= 1.0)
@@ -437,19 +649,21 @@ float MagmaFiveAudioProcessor::Voice::renderSample (const RenderParams& params)
     ashFilter += (ashTargetFilter - ashFilter) * 0.001f;
 
     const auto lfo = std::sin (twoPi * (float) lfoPhase);
-const auto wow = std::sin (twoPi * (float) wowPhase) * params.wow * 22.0f;
-const auto flutter = std::sin (twoPi * (float) flutterPhase) * params.flutter * 8.0f;
-const auto lfoPitch = lfo * params.lfoToPitch * 120.0f;
-const auto pitchCents = (float) detuneCents + driftCents + emberCents + wow + flutter + lfoPitch;
+    const auto wow = std::sin (twoPi * (float) wowPhase) * params.wow * 22.0f;
+    const auto flutter = std::sin (twoPi * (float) flutterPhase) * params.flutter * 8.0f;
+    const auto lfoPitch = lfo * (params.lfoToPitch + params.modWheel * params.modToVibrato) * 120.0f;
+    const auto pitchCents = (float) detuneCents + driftCents + emberCents + wow + flutter + lfoPitch + params.pitchBendCents;
+    auto freq = baseFrequency * centsToRatio (pitchCents);
+    freq = clamp (freq, 8.0, 20000.0);
 
-auto freq = baseFrequency * centsToRatio (pitchCents);
-freq = clamp (freq, 8.0, 20000.0);
-
-phase += freq / sampleRate;
-subPhase += (freq * 0.5) / sampleRate;
+    phase += freq / sampleRate;
+    const auto subMultiplier = params.subOctave == 0 ? 0.5 : 0.25;
+    subPhase += (freq * subMultiplier) / sampleRate;
+    phase -= std::floor (phase);
+    subPhase -= std::floor (subPhase);
 
     auto osc = morphOsc ((float) phase, params.waveMorph, params.phaseWarp);
-    const auto sub = square ((float) subPhase) * params.subLevel;
+    const auto sub = subOsc ((float) subPhase, params.subWave) * params.subLevel;
     auto s = (osc * (1.0f - params.subLevel * 0.25f) + sub) * velocity;
 
     s = foldSample (s, params.fold);
@@ -458,8 +672,10 @@ subPhase += (freq * 0.5) / sampleRate;
     const auto tracked = std::pow (noteRatio, params.keyTrack);
     auto cutoff = params.cutoff * tracked;
     cutoff *= 1.0f + mod * params.filterEnv * 3.0f;
-    cutoff *= 1.0f + lfo * params.lfoToFilter * 1.2f;
+    cutoff *= 1.0f + lfo * (params.lfoToFilter + params.modWheel * params.modToFilter) * 1.2f;
+    cutoff *= 1.0f + params.aftertouch * params.pressureToFilter * 2.5f;
     cutoff *= 1.0f + ashFilter * 1.5f;
+    cutoff *= std::pow (2.0f, filterOffset);
     cutoff = clamp (cutoff, 30.0f, (float) sampleRate * 0.45f);
 
     filter.setCutoffFrequency (cutoff);
@@ -469,12 +685,12 @@ subPhase += (freq * 0.5) / sampleRate;
     const auto voiceDrive = 1.0f + params.drive * 3.0f;
     s = std::tanh (s * voiceDrive);
 
-    return s * amp * ashAmp * 0.42f;
+    return s * amp * ashAmp * ampTilt * 0.42f;
 }
 
 float MagmaFiveAudioProcessor::Voice::morphOsc (float phase01, float morph, float phaseWarp)
 {
-    float p = phase01 + phaseWarp * 0.18f * std::sin (twoPi * phase01);
+    float p = phase01 + (0.08f + phaseWarp * 0.26f) * phaseWarp * std::sin (twoPi * phase01);
     p -= std::floor (p);
 
     const float a = sine (p);
@@ -489,6 +705,17 @@ float MagmaFiveAudioProcessor::Voice::morphOsc (float phase01, float morph, floa
     if (idx <= 0) return juce::jmap (frac, a, b);
     if (idx == 1) return juce::jmap (frac, b, c);
     return juce::jmap (frac, c, d);
+}
+
+float MagmaFiveAudioProcessor::Voice::subOsc (float phase01, int wave)
+{
+    switch (wave)
+    {
+        case 0:  return sine (phase01);
+        case 1:  return triangle (phase01);
+        case 2:  return saw (phase01);
+        default: return square (phase01);
+    }
 }
 
 float MagmaFiveAudioProcessor::Voice::foldSample (float x, float amount)
