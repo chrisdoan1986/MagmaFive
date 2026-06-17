@@ -71,6 +71,9 @@ private:
     juce::OwnedArray<ParameterDial> dials;
     juce::OwnedArray<ParameterCombo> combos;
 
+    juce::Label presetLabel;
+    juce::ComboBox presetBox;
+
     std::vector<juce::Component*> voiceControls;
     std::vector<juce::Component*> filterControls;
     std::vector<juce::Component*> envControls;

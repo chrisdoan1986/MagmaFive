@@ -28,11 +28,14 @@ public:
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 2.0; }
 
-    int getNumPrograms() override { return 1; }
-    int getCurrentProgram() override { return 0; }
-    void setCurrentProgram (int) override {}
-    const juce::String getProgramName (int) override { return {}; }
+    int getNumPrograms() override;
+    int getCurrentProgram() override;
+    void setCurrentProgram (int index) override;
+    const juce::String getProgramName (int index) override;
     void changeProgramName (int, const juce::String&) override {}
+
+    juce::StringArray getFactoryPresetNames() const;
+    void applyFactoryPreset (int index);
 
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
@@ -96,6 +99,10 @@ private:
         float unisonDetune = 0.12f;
         float unisonGrace = 0.15f;
         float reverb = 0.18f;
+        float pulseMacro = 0.0f;
+        float trembleMacro = 0.0f;
+        float ruinMacro = 0.0f;
+        float skylineMacro = 0.0f;
         float pitchBendRange = 2.0f;
         float modToVibrato = 0.25f;
         float modToFilter = 0.20f;
@@ -103,6 +110,9 @@ private:
         float pitchBendCents = 0.0f;
         float modWheel = 0.0f;
         float aftertouch = 0.0f;
+        float ccBrightness = 0.5f;
+        float ccTremble = 0.0f;
+        float expression = 1.0f;
         float output = 0.75f;
     };
 
@@ -166,14 +176,19 @@ private:
     int lastHeldNote = -1;
     int rrIndex = 0;
     bool sustainPedalDown = false;
+    int currentProgram = 0;
     float pitchBendNormalized = 0.0f;
     float modWheelValue = 0.0f;
     float aftertouchValue = 0.0f;
+    float ccBrightnessValue = 0.5f;
+    float ccTrembleValue = 0.0f;
+    float expressionValue = 1.0f;
     juce::Random random;
     juce::Reverb reverb;
 
     RenderParams readParams() const;
     void updateLiveMidiParams (RenderParams& params) const;
+    void setParameterPlain (const juce::String& parameterID, float plainValue);
     void handleMidiMessage (const juce::MidiMessage& message, const RenderParams& params);
     void releaseSustainedNotes (const RenderParams& params);
     void noteOn (int midiNote, float velocity, const RenderParams& params);

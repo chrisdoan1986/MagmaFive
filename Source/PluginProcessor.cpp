@@ -23,6 +23,12 @@ namespace
         return { "Free", "1/16", "1/8", "1/4", "1/2", "1 Bar", "2 Bars" };
     }
 
+    juce::StringArray factoryPresetNames()
+    {
+        return { "Idle Current", "Black Glass Organ", "Detroit Ash Pad", "Labyrinth Choir",
+                 "Monolith Bass", "The 95 Lead", "House Lights Drone", "Ruin Bloom" };
+    }
+
     double syncBeatsForChoice (int choice)
     {
         switch (choice)
@@ -66,6 +72,147 @@ MagmaFiveAudioProcessor::MagmaFiveAudioProcessor()
 {
     heldNotes.fill (false);
     sustainedNotes.fill (false);
+}
+
+int MagmaFiveAudioProcessor::getNumPrograms()
+{
+    return factoryPresetNames().size();
+}
+
+int MagmaFiveAudioProcessor::getCurrentProgram()
+{
+    return currentProgram;
+}
+
+const juce::String MagmaFiveAudioProcessor::getProgramName (int index)
+{
+    const auto names = factoryPresetNames();
+    if (juce::isPositiveAndBelow (index, names.size()))
+        return names[index];
+
+    return {};
+}
+
+juce::StringArray MagmaFiveAudioProcessor::getFactoryPresetNames() const
+{
+    return factoryPresetNames();
+}
+
+void MagmaFiveAudioProcessor::setCurrentProgram (int index)
+{
+    applyFactoryPreset (index);
+}
+
+void MagmaFiveAudioProcessor::setParameterPlain (const juce::String& parameterID, float plainValue)
+{
+    if (auto* parameter = apvts.getParameter (parameterID))
+    {
+        parameter->beginChangeGesture();
+        parameter->setValueNotifyingHost (parameter->convertTo0to1 (plainValue));
+        parameter->endChangeGesture();
+    }
+}
+
+void MagmaFiveAudioProcessor::applyFactoryPreset (int index)
+{
+    currentProgram = juce::jlimit (0, getNumPrograms() - 1, index);
+
+    auto set = [this] (const juce::String& parameterID, float value)
+    {
+        setParameterPlain (parameterID, value);
+    };
+
+    // All presets are original Murmer patches. Choice parameters use zero-based indices.
+    switch (currentProgram)
+    {
+        case 0: // Idle Current: articulate rotating plucks with unstable edges.
+            set ("voiceMode", 0); set ("waveMorph", 0.42f); set ("subLevel", 0.22f); set ("subWave", 3); set ("subOctave", 0);
+            set ("cutoff", 2200.0f); set ("resonance", 0.38f); set ("filterEnv", 0.42f); set ("keyTrack", 0.38f);
+            set ("attack", 0.010f); set ("decay", 0.42f); set ("sustain", 0.45f); set ("release", 0.90f);
+            set ("lfoRate", 0.70f); set ("lfoSync", 2); set ("loopEnv", 0.18f); set ("lfoToPitch", 0.02f); set ("lfoToFilter", 0.22f);
+            set ("drift", 0.18f); set ("wow", 0.14f); set ("flutter", 0.08f); set ("ember", 0.14f); set ("ash", 0.12f); set ("envScatter", 0.18f);
+            set ("phaseWarp", 0.20f); set ("fold", 0.22f); set ("cmos", 0.10f); set ("drive", 0.26f); set ("outputDrive", 0.10f);
+            set ("spread", 0.78f); set ("unisonDetune", 0.10f); set ("pulse", 0.20f); set ("tremble", 0.10f); set ("ruin", 0.08f); set ("skyline", 0.20f);
+            set ("bendRange", 2.0f); set ("modVibrato", 0.24f); set ("modFilter", 0.30f); set ("pressureFilter", 0.26f); set ("reverb", 0.24f); set ("output", 0.72f);
+            break;
+
+        case 1: // Black Glass Organ: stacked, glassy, slightly cracked.
+            set ("voiceMode", 4); set ("waveMorph", 0.22f); set ("subLevel", 0.16f); set ("subWave", 0); set ("subOctave", 0);
+            set ("cutoff", 3100.0f); set ("resonance", 0.28f); set ("filterEnv", 0.10f); set ("keyTrack", 0.50f);
+            set ("attack", 0.030f); set ("decay", 1.80f); set ("sustain", 0.92f); set ("release", 1.70f);
+            set ("lfoRate", 0.35f); set ("lfoSync", 0); set ("loopEnv", 0.10f); set ("lfoToPitch", 0.01f); set ("lfoToFilter", 0.10f);
+            set ("drift", 0.12f); set ("wow", 0.16f); set ("flutter", 0.04f); set ("ember", 0.05f); set ("ash", 0.10f); set ("envScatter", 0.08f);
+            set ("phaseWarp", 0.12f); set ("fold", 0.10f); set ("cmos", 0.05f); set ("drive", 0.18f); set ("outputDrive", 0.06f);
+            set ("spread", 0.92f); set ("unisonDetune", 0.28f); set ("pulse", 0.14f); set ("tremble", 0.08f); set ("ruin", 0.06f); set ("skyline", 0.42f);
+            set ("bendRange", 2.0f); set ("modVibrato", 0.18f); set ("modFilter", 0.18f); set ("pressureFilter", 0.28f); set ("reverb", 0.38f); set ("output", 0.68f);
+            break;
+
+        case 2: // Detroit Ash Pad: wide, dirty, slow-moving bed.
+            set ("voiceMode", 0); set ("waveMorph", 0.36f); set ("subLevel", 0.30f); set ("subWave", 1); set ("subOctave", 1);
+            set ("cutoff", 1150.0f); set ("resonance", 0.46f); set ("filterEnv", 0.18f); set ("keyTrack", 0.28f);
+            set ("attack", 0.80f); set ("decay", 2.20f); set ("sustain", 0.78f); set ("release", 4.80f);
+            set ("lfoRate", 0.18f); set ("lfoSync", 4); set ("loopEnv", 0.38f); set ("lfoToPitch", 0.03f); set ("lfoToFilter", 0.34f);
+            set ("drift", 0.30f); set ("wow", 0.24f); set ("flutter", 0.08f); set ("ember", 0.16f); set ("ash", 0.28f); set ("envScatter", 0.34f);
+            set ("phaseWarp", 0.25f); set ("fold", 0.28f); set ("cmos", 0.18f); set ("drive", 0.32f); set ("outputDrive", 0.12f);
+            set ("spread", 0.96f); set ("unisonDetune", 0.20f); set ("pulse", 0.34f); set ("tremble", 0.30f); set ("ruin", 0.18f); set ("skyline", 0.55f);
+            set ("bendRange", 5.0f); set ("modVibrato", 0.20f); set ("modFilter", 0.44f); set ("pressureFilter", 0.38f); set ("reverb", 0.46f); set ("output", 0.66f);
+            break;
+
+        case 3: // Labyrinth Choir: breathy unison swarm.
+            set ("voiceMode", 4); set ("waveMorph", 0.16f); set ("subLevel", 0.08f); set ("subWave", 0); set ("subOctave", 0);
+            set ("cutoff", 2600.0f); set ("resonance", 0.32f); set ("filterEnv", 0.06f); set ("keyTrack", 0.42f);
+            set ("attack", 0.32f); set ("decay", 3.00f); set ("sustain", 0.86f); set ("release", 3.40f);
+            set ("lfoRate", 0.23f); set ("lfoSync", 0); set ("loopEnv", 0.24f); set ("lfoToPitch", 0.04f); set ("lfoToFilter", 0.18f);
+            set ("drift", 0.22f); set ("wow", 0.20f); set ("flutter", 0.05f); set ("ember", 0.09f); set ("ash", 0.18f); set ("envScatter", 0.22f);
+            set ("phaseWarp", 0.08f); set ("fold", 0.08f); set ("cmos", 0.02f); set ("drive", 0.14f); set ("outputDrive", 0.05f);
+            set ("spread", 1.00f); set ("unisonDetune", 0.36f); set ("pulse", 0.18f); set ("tremble", 0.18f); set ("ruin", 0.02f); set ("skyline", 0.68f);
+            set ("bendRange", 2.0f); set ("modVibrato", 0.30f); set ("modFilter", 0.22f); set ("pressureFilter", 0.34f); set ("reverb", 0.58f); set ("output", 0.64f);
+            break;
+
+        case 4: // Monolith Bass: mono stack, thick sub, controllable bite.
+            set ("voiceMode", 5); set ("waveMorph", 0.64f); set ("subLevel", 0.52f); set ("subWave", 3); set ("subOctave", 0);
+            set ("cutoff", 620.0f); set ("resonance", 0.30f); set ("filterEnv", 0.54f); set ("keyTrack", 0.18f);
+            set ("attack", 0.006f); set ("decay", 0.36f); set ("sustain", 0.64f); set ("release", 0.30f);
+            set ("lfoRate", 0.90f); set ("lfoSync", 3); set ("loopEnv", 0.08f); set ("lfoToPitch", 0.00f); set ("lfoToFilter", 0.10f);
+            set ("drift", 0.08f); set ("wow", 0.10f); set ("flutter", 0.03f); set ("ember", 0.05f); set ("ash", 0.08f); set ("envScatter", 0.08f);
+            set ("phaseWarp", 0.30f); set ("fold", 0.26f); set ("cmos", 0.14f); set ("drive", 0.44f); set ("outputDrive", 0.18f);
+            set ("spread", 0.28f); set ("unisonDetune", 0.08f); set ("pulse", 0.08f); set ("tremble", 0.04f); set ("ruin", 0.22f); set ("skyline", 0.04f);
+            set ("bendRange", 12.0f); set ("modVibrato", 0.10f); set ("modFilter", 0.46f); set ("pressureFilter", 0.18f); set ("reverb", 0.08f); set ("output", 0.76f);
+            break;
+
+        case 5: // The 95 Lead: unstable guitar-adjacent lead voice.
+            set ("voiceMode", 3); set ("waveMorph", 0.72f); set ("subLevel", 0.18f); set ("subWave", 2); set ("subOctave", 0);
+            set ("cutoff", 3600.0f); set ("resonance", 0.52f); set ("filterEnv", 0.32f); set ("keyTrack", 0.46f);
+            set ("attack", 0.012f); set ("decay", 0.72f); set ("sustain", 0.58f); set ("release", 1.10f);
+            set ("lfoRate", 5.10f); set ("lfoSync", 0); set ("loopEnv", 0.05f); set ("lfoToPitch", 0.02f); set ("lfoToFilter", 0.14f);
+            set ("drift", 0.14f); set ("wow", 0.12f); set ("flutter", 0.07f); set ("ember", 0.10f); set ("ash", 0.11f); set ("envScatter", 0.12f);
+            set ("phaseWarp", 0.38f); set ("fold", 0.36f); set ("cmos", 0.12f); set ("drive", 0.38f); set ("outputDrive", 0.16f);
+            set ("spread", 0.74f); set ("unisonDetune", 0.16f); set ("pulse", 0.10f); set ("tremble", 0.12f); set ("ruin", 0.24f); set ("skyline", 0.22f);
+            set ("bendRange", 7.0f); set ("modVibrato", 0.46f); set ("modFilter", 0.18f); set ("pressureFilter", 0.30f); set ("reverb", 0.24f); set ("output", 0.70f);
+            break;
+
+        case 6: // House Lights Drone: long-hold texture for ambient beds.
+            set ("voiceMode", 2); set ("waveMorph", 0.30f); set ("subLevel", 0.34f); set ("subWave", 1); set ("subOctave", 1);
+            set ("cutoff", 900.0f); set ("resonance", 0.48f); set ("filterEnv", -0.10f); set ("keyTrack", 0.16f);
+            set ("attack", 1.60f); set ("decay", 4.40f); set ("sustain", 0.88f); set ("release", 8.00f);
+            set ("lfoRate", 0.12f); set ("lfoSync", 5); set ("loopEnv", 0.52f); set ("lfoToPitch", 0.05f); set ("lfoToFilter", 0.38f);
+            set ("drift", 0.38f); set ("wow", 0.34f); set ("flutter", 0.12f); set ("ember", 0.24f); set ("ash", 0.32f); set ("envScatter", 0.46f);
+            set ("phaseWarp", 0.22f); set ("fold", 0.18f); set ("cmos", 0.18f); set ("drive", 0.24f); set ("outputDrive", 0.08f);
+            set ("spread", 1.00f); set ("unisonDetune", 0.30f); set ("pulse", 0.44f); set ("tremble", 0.42f); set ("ruin", 0.10f); set ("skyline", 0.72f);
+            set ("bendRange", 2.0f); set ("modVibrato", 0.22f); set ("modFilter", 0.50f); set ("pressureFilter", 0.42f); set ("reverb", 0.66f); set ("output", 0.62f);
+            break;
+
+        default: // Ruin Bloom: cracked pad / aggressive texture.
+            set ("voiceMode", 0); set ("waveMorph", 0.80f); set ("subLevel", 0.28f); set ("subWave", 3); set ("subOctave", 0);
+            set ("cutoff", 1450.0f); set ("resonance", 0.62f); set ("filterEnv", 0.28f); set ("keyTrack", 0.32f);
+            set ("attack", 0.18f); set ("decay", 1.40f); set ("sustain", 0.64f); set ("release", 2.60f);
+            set ("lfoRate", 0.45f); set ("lfoSync", 3); set ("loopEnv", 0.34f); set ("lfoToPitch", 0.06f); set ("lfoToFilter", 0.32f);
+            set ("drift", 0.28f); set ("wow", 0.26f); set ("flutter", 0.12f); set ("ember", 0.28f); set ("ash", 0.28f); set ("envScatter", 0.36f);
+            set ("phaseWarp", 0.44f); set ("fold", 0.54f); set ("cmos", 0.40f); set ("drive", 0.44f); set ("outputDrive", 0.24f);
+            set ("spread", 0.88f); set ("unisonDetune", 0.24f); set ("pulse", 0.28f); set ("tremble", 0.34f); set ("ruin", 0.62f); set ("skyline", 0.38f);
+            set ("bendRange", 5.0f); set ("modVibrato", 0.24f); set ("modFilter", 0.42f); set ("pressureFilter", 0.46f); set ("reverb", 0.40f); set ("output", 0.60f);
+            break;
+    }
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout MagmaFiveAudioProcessor::createParameterLayout()
@@ -117,6 +264,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout MagmaFiveAudioProcessor::cre
     addFloat ("outputDrive",   "Signal Overdrive",0.0f,    1.0f,  0.10f);
     addFloat ("spread",        "Stereo Spread",   0.0f,    1.0f,  0.65f);
     addFloat ("unisonDetune",  "Unison Detune",   0.0f,    1.0f,  0.12f);
+
+    addFloat ("pulse",         "Pulse",           0.0f,    1.0f,  0.0f);
+    addFloat ("tremble",       "Tremble",         0.0f,    1.0f,  0.0f);
+    addFloat ("ruin",          "Ruin",            0.0f,    1.0f,  0.0f);
+    addFloat ("skyline",       "Skyline",         0.0f,    1.0f,  0.0f);
 
     addFloat ("bendRange",     "Pitch Bend Range",0.0f,   24.0f,  2.0f,  7.0f,  " st");
     addFloat ("modVibrato",    "Mod Wheel Vibrato",0.0f,   1.0f,  0.25f);
@@ -182,6 +334,10 @@ MagmaFiveAudioProcessor::RenderParams MagmaFiveAudioProcessor::readParams() cons
     p.outputDrive   = *apvts.getRawParameterValue ("outputDrive");
     p.spread        = *apvts.getRawParameterValue ("spread");
     p.unisonDetune  = *apvts.getRawParameterValue ("unisonDetune");
+    p.pulseMacro    = *apvts.getRawParameterValue ("pulse");
+    p.trembleMacro  = *apvts.getRawParameterValue ("tremble");
+    p.ruinMacro     = *apvts.getRawParameterValue ("ruin");
+    p.skylineMacro  = *apvts.getRawParameterValue ("skyline");
     p.pitchBendRange = *apvts.getRawParameterValue ("bendRange");
     p.modToVibrato  = *apvts.getRawParameterValue ("modVibrato");
     p.modToFilter   = *apvts.getRawParameterValue ("modFilter");
@@ -189,6 +345,28 @@ MagmaFiveAudioProcessor::RenderParams MagmaFiveAudioProcessor::readParams() cons
     updateLiveMidiParams (p);
     p.reverb        = *apvts.getRawParameterValue ("reverb");
     p.output        = *apvts.getRawParameterValue ("output");
+
+    // Murmer macro layer. These are performance-friendly offsets on top of the detailed controls.
+    p.loopEnv      = juce::jlimit (0.0f, 1.0f, p.loopEnv + p.pulseMacro * 0.45f);
+    p.lfoToFilter  = juce::jlimit (0.0f, 1.0f, p.lfoToFilter + p.pulseMacro * 0.30f);
+    p.lfoToPitch   = juce::jlimit (0.0f, 1.0f, p.lfoToPitch + p.pulseMacro * 0.06f);
+
+    const auto livingTremble = juce::jlimit (0.0f, 1.0f, p.trembleMacro + p.ccTremble * 0.65f);
+    p.drift        = juce::jlimit (0.0f, 1.0f, p.drift + livingTremble * 0.34f);
+    p.wow          = juce::jlimit (0.0f, 1.0f, p.wow + livingTremble * 0.26f);
+    p.flutter      = juce::jlimit (0.0f, 1.0f, p.flutter + livingTremble * 0.18f);
+    p.ember        = juce::jlimit (0.0f, 1.0f, p.ember + livingTremble * 0.22f);
+
+    p.fold         = juce::jlimit (0.0f, 1.0f, p.fold + p.ruinMacro * 0.32f);
+    p.cmos         = juce::jlimit (0.0f, 1.0f, p.cmos + p.ruinMacro * 0.38f);
+    p.drive        = juce::jlimit (0.0f, 1.0f, p.drive + p.ruinMacro * 0.26f);
+    p.outputDrive  = juce::jlimit (0.0f, 1.0f, p.outputDrive + p.ruinMacro * 0.20f);
+
+    p.spread       = juce::jlimit (0.0f, 1.0f, p.spread + p.skylineMacro * 0.25f);
+    p.reverb       = juce::jlimit (0.0f, 1.0f, p.reverb + p.skylineMacro * 0.34f);
+
+    p.cutoff       = juce::jlimit (40.0f, 18000.0f, p.cutoff * std::pow (2.0f, (p.ccBrightness - 0.5f) * 2.0f));
+    p.output       = juce::jlimit (0.0f, 1.0f, p.output * p.expression);
     return p;
 }
 
@@ -197,6 +375,9 @@ void MagmaFiveAudioProcessor::updateLiveMidiParams (RenderParams& params) const
     params.pitchBendCents = pitchBendNormalized * params.pitchBendRange * 100.0f;
     params.modWheel = modWheelValue;
     params.aftertouch = aftertouchValue;
+    params.ccBrightness = ccBrightnessValue;
+    params.ccTremble = ccTrembleValue;
+    params.expression = expressionValue;
 }
 
 void MagmaFiveAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
@@ -331,8 +512,29 @@ void MagmaFiveAudioProcessor::handleMidiMessage (const juce::MidiMessage& messag
 
         if (cc == 1)
         {
-            // Mod wheel.
+            // Mod wheel: vibrato and filter performance amount.
             modWheelValue = value;
+            return;
+        }
+
+        if (cc == 2)
+        {
+            // Breath controller: extra tremble/instability for expressive controllers.
+            ccTrembleValue = value;
+            return;
+        }
+
+        if (cc == 11)
+        {
+            // Expression pedal.
+            expressionValue = value;
+            return;
+        }
+
+        if (cc == 74)
+        {
+            // MIDI brightness/cutoff. Default is 0.5, so untouched controllers do not skew the patch.
+            ccBrightnessValue = value;
             return;
         }
 

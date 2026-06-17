@@ -180,6 +180,23 @@ MagmaFiveAudioProcessorEditor::MagmaFiveAudioProcessorEditor (MagmaFiveAudioProc
 {
     setLookAndFeel (&murmerLook);
 
+    presetLabel.setText ("FACTORY PRESET", juce::dontSendNotification);
+    presetLabel.setJustificationType (juce::Justification::centredLeft);
+    presetLabel.setColour (juce::Label::textColourId, mutedAsh());
+    presetLabel.setFont (juce::Font (11.0f, juce::Font::bold));
+    addAndMakeVisible (presetLabel);
+
+    presetBox.addItemList (audioProcessor.getFactoryPresetNames(), 1);
+    presetBox.setSelectedItemIndex (audioProcessor.getCurrentProgram(), juce::dontSendNotification);
+    presetBox.setJustificationType (juce::Justification::centredLeft);
+    presetBox.onChange = [this]
+    {
+        const auto index = presetBox.getSelectedItemIndex();
+        if (index >= 0)
+            audioProcessor.setCurrentProgram (index);
+    };
+    addAndMakeVisible (presetBox);
+
     addCombo ("voiceMode", "VOICE MODE", voiceModeNames(), voiceControls);
     addDial ("waveMorph", "WAVE MORPH", voiceControls);
     addDial ("subLevel", "SUB LEVEL", voiceControls);
@@ -222,6 +239,10 @@ MagmaFiveAudioProcessorEditor::MagmaFiveAudioProcessorEditor (MagmaFiveAudioProc
     addDial ("modVibrato", "MOD VIB", midiControls);
     addDial ("modFilter", "MOD FILT", midiControls);
     addDial ("pressureFilter", "PRESSURE", midiControls);
+    addDial ("pulse", "PULSE", midiControls);
+    addDial ("tremble", "TREMBLE", midiControls);
+    addDial ("ruin", "RUIN", midiControls);
+    addDial ("skyline", "SKYLINE", midiControls);
 
     setResizable (true, true);
     setResizeLimits (940, 650, 1500, 1000);
@@ -279,11 +300,11 @@ void MagmaFiveAudioProcessorEditor::paint (juce::Graphics& g)
     g.setColour (ember());
     auto sub = headerBounds.reduced (24, 8);
     sub.removeFromTop (38);
-    g.drawText ("MURMER LABS  //  FIVE-VOICE LAVA ENGINE  //  MIDI READY", sub.removeFromTop (20), juce::Justification::centredLeft, false);
+    g.drawText ("MURMER LABS  //  FIVE-VOICE LAVA ENGINE  //  PRESETS + MIDI PERFORMANCE", sub.removeFromTop (20), juce::Justification::centredLeft, false);
 
     g.setColour (mutedAsh());
     g.setFont (juce::Font (11.0f, juce::Font::plain));
-    g.drawText ("Volcanic drift, rotating voices, unstable stereo dirt, and DAW MIDI control.", sub.removeFromTop (18), juce::Justification::centredLeft, false);
+    g.drawText ("Factory Murmer patches, rotating voices, macro drift, and expressive MIDI control.", sub.removeFromTop (18), juce::Justification::centredLeft, false);
 
     drawVoiceMeters (g);
 
@@ -354,6 +375,14 @@ void MagmaFiveAudioProcessorEditor::resized()
 {
     auto area = getLocalBounds().reduced (18);
     headerBounds = area.removeFromTop (78);
+
+    auto presetArea = headerBounds;
+    presetArea.removeFromLeft (430);
+    presetArea.removeFromRight (280);
+    presetArea = presetArea.reduced (8, 14);
+    presetLabel.setBounds (presetArea.removeFromTop (16));
+    presetBox.setBounds (presetArea.removeFromTop (32));
+
     area.removeFromTop (12);
 
     const int gap = 12;
